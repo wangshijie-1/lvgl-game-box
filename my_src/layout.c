@@ -1,8 +1,4 @@
-/**
- * @file layout.c
- * @brief 应用主界面布局实现
- * @details 负责创建登录界面、游戏盒子选择界面，并协调 2048 游戏界面的初始化
- */
+// 登录页，游戏选择页
 
 #include "lvgl/lvgl.h"    // LVGL 核心头文件
 #include <stdio.h>        // 标准输入输出
@@ -24,10 +20,7 @@ lv_obj_t* gamebox = NULL;
 // RPG 游戏界面屏幕对象（预留）
 lv_obj_t* srcrpg = NULL;
 
-/**
- * @brief 创建游戏盒子水平滚动界面
- * @details 设置界面宽度为屏幕宽度的 3 倍，允许水平方向拖拽浏览游戏图标
- */
+// 游戏选择页宽度 3 倍屏宽
 void create_gamebox_scroll(void) {
     gamebox = lv_obj_create(NULL);
     lv_obj_set_content_width(gamebox, 1024 * 3);
@@ -35,21 +28,17 @@ void create_gamebox_scroll(void) {
     lv_obj_set_scroll_snap_x(gamebox, LV_SCROLL_SNAP_NONE);
 }
 
-/**
- * @brief 游戏盒子按钮事件回调
- * @param e LVGL 事件对象
- * @details 根据 user_data 切换回登录界面或进入 2048 游戏界面
- */
+// 选游戏按钮的回调
 void gamebox_goto(lv_event_t* e) {
     lv_event_code_t code = lv_event_get_code(e);
     lv_obj_t* btn = lv_event_get_target(e);
     intptr_t dir = (intptr_t)lv_event_get_user_data(e);
 
-    // 按下时仅做视觉反馈；抬手时恢复并执行屏幕切换，支持长按不触发
+    // 按下缩放反馈，抬手切屏
     if (code == LV_EVENT_PRESSED) {
         lv_obj_set_style_transform_width(btn, 10, 0);
         lv_obj_set_style_transform_height(btn, 10, 0);
-        // 若按钮内第一个子对象是图片，按下时同步降低图片不透明度到 50%
+        // 图片按钮按下降低不透明度
         lv_obj_t* img = lv_obj_get_child(btn, 0);
         if (img != NULL && lv_obj_check_type(img, &lv_image_class)) {
             lv_obj_set_style_image_opa(img, LV_OPA_50, LV_STATE_DEFAULT);
@@ -58,12 +47,12 @@ void gamebox_goto(lv_event_t* e) {
     else if (code == LV_EVENT_RELEASED) {
         lv_obj_set_style_transform_width(btn, 0, 0);
         lv_obj_set_style_transform_height(btn, 0, 0);
-        // 释放时恢复图片不透明度到 70%
+        // 抬手恢复
         lv_obj_t* img = lv_obj_get_child(btn, 0);
         if (img != NULL && lv_obj_check_type(img, &lv_image_class)) {
             lv_obj_set_style_image_opa(img, LV_OPA_70, LV_STATE_DEFAULT);
         }
-        // 抬手才执行屏幕切换
+        // 抬手切屏
         switch (dir)
         {
         case 0:
@@ -80,7 +69,7 @@ void gamebox_goto(lv_event_t* e) {
             break;
         case 4:
             lv_screen_load(src_mole);
-            mole_enter();      // 进图即开局（重置计分并开始 30 秒回合）
+            mole_enter();      // 进去就开始计时
             break;
         case 5:
             break;
@@ -90,14 +79,8 @@ void gamebox_goto(lv_event_t* e) {
     }
 }
 
-/**
- * @brief 创建并加载整个应用的主 UI
- * @details 加载中文字体、创建登录界面、游戏盒子界面和 2048 游戏界面，
- *          最后默认显示登录界面
- */
+// 建所有界面，最后停在登录页
 void creat_my_ui(void) {
-    // 中文字体统一由 0ui.c 的 ui_font_get() 按字号懒加载并缓存，
-    // 这里不再单独加载全局字体（原 my_font 变量已移除），避免重复加载 TTF 耗尽内存
     // 创建登录主界面屏幕
     src0 = lv_obj_create(NULL);
 
@@ -110,8 +93,8 @@ void creat_my_ui(void) {
     lv_obj_set_pos(zhuyemian, 0, 0);
 
 
-    // 2026-11-27：注释登录主界面的两个调试用人物 GIF（ren1/gj），不再显示。
-    // 原因：早期联调时用于观察刷新，现属冗余元素；恢复时取消注释即可
+    // 调试 gif
+
     // lv_obj_t* gif1 = lv_gif_create(src0);
     // lv_gif_set_src(gif1, "A:/home/KK/3-gamebox/tu/renwu/ren1.gif");
     // lv_obj_set_pos(gif1, 50, 50);
@@ -126,10 +109,10 @@ void creat_my_ui(void) {
     lv_obj_align(src1, LV_ALIGN_CENTER, 0, 0);
     lv_obj_set_style_bg_color(src1, lv_color_hex(0x0088FF), 0);
     lv_obj_set_style_bg_opa(src1, LV_OPA_50, 0);
-    // 防止点击 src1 背景时抢走文本域焦点，导致键盘一闪而逝
+    // 背景不获取焦点
     lv_obj_remove_flag(src1, LV_OBJ_FLAG_CLICK_FOCUSABLE);
 
-    // 创建虚拟键盘，父对象为登录面板 src1，初始隐藏，聚焦文本域时显示
+    // 键盘初始隐藏，聚焦时弹出
     lv_obj_t* kb = lv_keyboard_create(src0);
     lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_size(kb, 1024, 300);
@@ -207,11 +190,7 @@ void creat_my_ui(void) {
     lv_screen_load(src0);
 }
 
-/**
- * @brief 通用界面切换回调（登录按钮 / 2048 返回按钮共用）
- * @param e LVGL 事件对象
- * @details user_data == 1 时进入游戏盒子界面
- */
+// 登录/返回按钮回调
 void go_to_sreen_cb(lv_event_t* e)
 {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;

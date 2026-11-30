@@ -1,8 +1,4 @@
-/**
- * @file 2048.c
- * @brief 2048 游戏逻辑与界面实现
- * @details 包含 4x4 棋盘数据、合并算法、随机数生成、UI 刷新及游戏界面创建
- */
+// 2048 4x4
 
 #include "lvgl/lvgl.h"  // LVGL 核心头文件
 #include <stdio.h>      // 标准输入输出
@@ -31,12 +27,7 @@ const char* bmp2048[12] = {
 // 2048 核心逻辑部分
 // ---------------------------------------------------------
 
-/**
- * @brief 在随机空格子中生成一个新数字
- * @param gezi 棋盘数据数组
- * @details 先随机尝试 30 次寻找空位；若都失败则遍历棋盘强行放置。
- *          90% 概率生成 2，10% 概率生成 4。
- */
+// 随机空格生成 2 或 4
 void suiji(GeZi gezi[SIZE_2048][SIZE_2048]) {
     int a = 0, b = 0;
     while ((a < 30) && (!b)) {
@@ -49,7 +40,7 @@ void suiji(GeZi gezi[SIZE_2048][SIZE_2048]) {
         }
         a++;
     }
-    // 如果随机30次都没找到空位，就遍历强行塞一个
+    // 随机 30 次未找到空位，遍历填充
     if (!b) {
         for (int y = 0; y < SIZE_2048; y++) {
             for (int x = 0; x < SIZE_2048; x++) {
@@ -62,11 +53,7 @@ void suiji(GeZi gezi[SIZE_2048][SIZE_2048]) {
     }
 }
 
-/**
- * @brief 清除所有格子的合并标记
- * @param gezi 棋盘数据数组
- * @details 每次滑动操作前调用，防止同一回合内某个格子被多次合并
- */
+// 每次移动后清合并标记
 void hebinghou(GeZi gezi[SIZE_2048][SIZE_2048]) {
     for (int y = 0; y < SIZE_2048; y++) {
         for (int x = 0; x < SIZE_2048; x++) {
@@ -75,14 +62,10 @@ void hebinghou(GeZi gezi[SIZE_2048][SIZE_2048]) {
     }
 }
 
-/**
- * @brief 核心合并算法
- * @param gezi 棋盘数据数组
- * @param fangxiang 滑动方向：1=上，2=下，3=左，4=右
- * @details 按指定方向移动并合并相邻且数字相同的格子，已合并的格子本回合不再合并
- */
+// fangxiang：1上 2下 3左 4右
 void hebing(GeZi gezi[SIZE_2048][SIZE_2048],int fangxiang) {
     switch (fangxiang) {
+    // 逐列从下往上扫，数字滑向空格，相邻同数合并一次
     case 1: // 上移
         for (int x = 0; x < SIZE_2048; x++) {
             for (int y = 1; y < SIZE_2048; y++) {
@@ -106,7 +89,8 @@ void hebing(GeZi gezi[SIZE_2048][SIZE_2048],int fangxiang) {
         }
         break;
 
-    case 2: // 下移 (修复了原先的致命越界 gezi[y1+1] -> gezi[y1-1])
+    // 下移：逐列从上往下扫，数字滑向空格，相邻同数合并一次
+    case 2:
         for (int x = 0; x < SIZE_2048; x++) {
             for (int y = SIZE_2048 - 2; y >= 0; y--) {
                 if (!gezi[y][x].num) continue;
@@ -129,6 +113,7 @@ void hebing(GeZi gezi[SIZE_2048][SIZE_2048],int fangxiang) {
         }
         break;
 
+    // 逐行从右往左扫，数字滑向空格，相邻同数合并一次
     case 3: // 左移
         for (int y = 0; y < SIZE_2048; y++) {
             for (int x = 1; x < SIZE_2048; x++) {
@@ -152,7 +137,8 @@ void hebing(GeZi gezi[SIZE_2048][SIZE_2048],int fangxiang) {
         }
         break;
 
-    case 4: // 右移 (修复了原先的致命越界)
+    // 右移：逐行从左往右扫，数字滑向空格，相邻同数合并一次
+    case 4: // 右移
         for (int y = 0; y < SIZE_2048; y++) {
             for (int x = SIZE_2048 - 2; x >= 0; x--) {
                 if (!gezi[y][x].num) continue;
@@ -180,11 +166,8 @@ void hebing(GeZi gezi[SIZE_2048][SIZE_2048],int fangxiang) {
     }
 }
 
-/**
- * @brief 根据棋盘数据刷新 4x4 图像网格显示
- * @param gezi 棋盘数据数组
- * @details 将每个格子的数字映射到对应 BMP 图片索引，0 显示空白图片
- */
+// 数字映射到 BMP
+// 数字 2->索引1、4->2、8->3，除 2 计数，0 与越界显示 0.bmp
 void show_2048(GeZi gezi[SIZE_2048][SIZE_2048]) {
     for (int y = 0; y < SIZE_2048; y++) {
         for (int x = 0; x < SIZE_2048; x++) {
@@ -208,13 +191,7 @@ void show_2048(GeZi gezi[SIZE_2048][SIZE_2048]) {
     }
 }
 
-/**
- * @brief 创建 4x4 图像网格
- * @param parent 父对象
- * @param x0 网格左上角 x 坐标
- * @param y0 网格左上角 y 坐标
- * @details 每个格子大小为 60x60 像素，初始显示空白图片
- */
+// 建 16 个图片格子，一格 60x60
 void create_img(lv_obj_t* parent, int x0, int y0) {
     for (int y = 0; y < SIZE_2048; y++) {
         for (int x = 0; x < SIZE_2048; x++) {
@@ -229,12 +206,7 @@ void create_img(lv_obj_t* parent, int x0, int y0) {
 // 2048 UI 部分
 // ---------------------------------------------------------
 
-/**
- * @brief 2048 方向按钮事件回调
- * @param e LVGL 事件对象
- * @details 按下时仅播放缩放动画；抬手（RELEASED）时才执行合并、生成新数字并刷新界面，
- *          支持长按不触发
- */
+// 按下缩放反馈，松开执行一次移动
 void dir_btn_cb(lv_event_t* e) {
     lv_event_code_t code = lv_event_get_code(e);
     lv_obj_t* btn = lv_event_get_target(e);
@@ -257,10 +229,7 @@ void dir_btn_cb(lv_event_t* e) {
 }
 
 
-/**
- * @brief 创建 2048 游戏界面
- * @details 初始化游戏屏幕、设置背景图、创建 4x4 棋盘网格和方向控制按钮
- */
+// 建 2048 的界面
 void creat_my_2048(void) {
     // 创建 2048 游戏屏幕对象
     src2048 = lv_obj_create(NULL);
@@ -280,7 +249,6 @@ void creat_my_2048(void) {
 
     // 创建 4x4 棋盘图像网格，起始位置 (180, 180)
     create_img(src2048, 180, 180);
-    // 关键修复：网格创建后必须立即把 gezi 数据刷新到图片控件，否则初始随机格子不会显示
     show_2048(gezi);
 
     // 方向控制按钮样式：樱花粉背景、琉璃色文字

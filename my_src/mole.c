@@ -1,19 +1,5 @@
-/**
- * @file mole.c
- * @brief 打地鼠游戏逻辑与界面实现
- * @details 3x3 共 9 个地洞，两个常驻 LVGL 定时器驱动整局游戏：
- *          地鼠定时器（750ms 随机换洞）与回合时钟（1 秒倒计时 30 秒）。
- *          共 3 种地鼠形象，每种有常态与被敲两张图，一一对应；
- *          每次出鼠随机选一种，点中后切换为该种的被敲图并展示
- *          350ms，期间屏蔽换洞，之后恢复为空洞。
- *
- * 定时器管理要点：两个定时器在界面创建时建立、常驻不销毁，靠
- * running 标志位门控——不在界面时定时器空转直接返回，进入界面
- * 由 mole_enter() 复位开局。这比"进界面建定时器、退界面删定时器"
- * 简单可靠，不会出现定时器指针悬空的问题。
- *
- * 离开界面使用专用返回回调（先停局再切屏），避免回合在后台空跑。
- */
+// 打地鼠，3x3 九个洞，30 秒一局
+// 定时器常驻，running 控制
 
 #include "lvgl/lvgl.h"    // LVGL 核心头文件
 #include <stdio.h>        // 标准输入输出
@@ -58,7 +44,7 @@ static int active = -1;
 // 当前地鼠种类（0~2，决定用哪一组常态/被敲图）
 static int active_kind = 0;
 
-// 被敲反馈：正在展示被敲图的洞、屏蔽换洞标志、一次性恢复定时器
+// 命中反馈时长 350ms
 static int hit_idx = -1;
 static int hit_lock = 0;
 static lv_timer_t* hit_timer = NULL;
@@ -82,47 +68,37 @@ static lv_obj_t* status_lab = NULL;
 #define HOLE_COLOR      0xD2B48C
 #define MOLE_COLOR      0x8B5A2B
 
-// 游戏盒子界面（layout.c 定义，离开本游戏时切回）
+// 返回游戏选择页，gamebox 见 layout.c
 extern lv_obj_t* gamebox;
 
-/**
- * @brief 刷新状态标签文字
- */
+// 刷新状态栏
 static void update_status(void) {
     char buf[64];
     snprintf(buf, sizeof(buf), "得分 %d    失误 %d    剩余 %d 秒", score, miss, time_left);
     lv_label_set_text(status_lab, buf);
 }
 
-/**
- * @brief 地洞显示一张图片并隐藏文字
- */
+// 设置地洞图片
 static void hole_show_img(int i, const char* src) {
     lv_label_set_text(hole_labs[i], "");
     lv_image_set_src(hole_imgs[i], src);
     lv_obj_remove_flag(hole_imgs[i], LV_OBJ_FLAG_HIDDEN);
 }
 
-/**
- * @brief 地鼠出现：在指定地洞显示某种地鼠的常态图
- */
+// 地鼠出现
 static void hole_on(int i, int kind) {
     hole_show_img(i, MOLE_IDLE[kind]);
     lv_obj_set_style_bg_color(holes[i], lv_color_hex(MOLE_COLOR), LV_STATE_DEFAULT);
 }
 
-/**
- * @brief 地鼠消失：恢复地洞常态（隐藏图片与文字）
- */
+// 恢复空洞
 static void hole_off(int i) {
     lv_obj_add_flag(hole_imgs[i], LV_OBJ_FLAG_HIDDEN);
     lv_label_set_text(hole_labs[i], "");
     lv_obj_set_style_bg_color(holes[i], lv_color_hex(HOLE_COLOR), LV_STATE_DEFAULT);
 }
 
-/**
- * @brief 被敲反馈结束：把被敲图恢复为空洞并解除换洞屏蔽
- */
+// 命中图展示结束
 static void hit_back_cb(lv_timer_t* t) {
     if (hit_timer == t) hit_timer = NULL;
     lv_timer_delete(t);
@@ -131,9 +107,7 @@ static void hit_back_cb(lv_timer_t* t) {
     hit_lock = 0;
 }
 
-/**
- * @brief 清理被敲反馈状态（停局 / 重开 / 时间到共用）
- */
+// 清除命中状态
 static void hit_clear(void) {
     if (hit_timer) {
         lv_timer_delete(hit_timer);
@@ -144,11 +118,7 @@ static void hit_clear(void) {
     hit_lock = 0;
 }
 
-/**
- * @brief 地鼠定时器回调（750ms）：随机换一个洞、随机选一种地鼠出场
- * @details running=0 时（不在本界面或回合已结束）直接返回空转；
- *          hit_lock=1 时（正在展示被敲图）跳过本次换洞
- */
+// 750ms 换洞，非对局/展示中跳过
 static void mole_timer_cb(lv_timer_t* t) {
     if (!running || hit_lock) return;
     if (active >= 0) hole_off(active);
@@ -157,12 +127,11 @@ static void mole_timer_cb(lv_timer_t* t) {
     hole_on(active, active_kind);
 }
 
-/**
- * @brief 回合时钟回调（1 秒）：倒计时，归零结束回合
- */
+// 每秒减 1，归零结束
 static void clock_timer_cb(lv_timer_t* t) {
     if (!running) return;
     time_left--;
+    // 计时归零：停局、清命中、显示最终分数
     if (time_left <= 0) {
         running = 0;
         hit_clear();
@@ -178,16 +147,15 @@ static void clock_timer_cb(lv_timer_t* t) {
     update_status();
 }
 
-/**
- * @brief 地洞点击回调：点中地鼠得分并展示被敲图，点空计失误
- */
+// 点击地洞，命中加分，落空记失误
 static void hole_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-    // 被敲反馈展示期间不接受点击，避免重复点被误判为失误
+    // 被敲反馈展示期间不接受点击
     if (!running || hit_lock) return;
 
     int idx = (int)(intptr_t)lv_event_get_user_data(e);
 
+    // 敲中当前地鼠：加分、切被敲图、锁 350ms
     if (idx == active) {
         score++;
         // 切换为当前地鼠对应的被敲图，展示 HIT_SHOW_MS 后恢复
@@ -204,9 +172,7 @@ static void hole_cb(lv_event_t* e) {
     update_status();
 }
 
-/**
- * @brief 开局：重置计分并开始计时（进入界面 / 重开 / 弹窗确定共用）
- */
+// 重开，分数/时间重置
 static void mole_start(void) {
     hit_clear();
     if (active >= 0) {
@@ -220,24 +186,18 @@ static void mole_start(void) {
     update_status();
 }
 
-/**
- * @brief 进入打地鼠界面时开局（gamebox_goto 切屏后调用）
- */
+// 进入界面时开局
 void mole_enter(void) {
     mole_start();
 }
 
-/**
- * @brief 重开按钮回调（仅响应 CLICKED）
- */
+// 只认 CLICKED
 static void mole_restart_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
     mole_start();
 }
 
-/**
- * @brief 专用返回回调：先停局再切回游戏盒子，避免回合后台空跑
- */
+// 返回前停止对局
 static void mole_leave_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
     running = 0;
@@ -249,12 +209,7 @@ static void mole_leave_cb(lv_event_t* e) {
     lv_screen_load(gamebox);
 }
 
-/**
- * @brief 创建打地鼠游戏界面
- * @details 创建屏幕、标题、状态栏、3x3 地洞网格、控制按钮与常驻定时器。
- *          每个地洞按钮内叠加一个居中 lv_image 显示地鼠图片，
- *          空洞时隐藏图片。
- */
+// 建界面
 void creat_my_mole(void) {
     src_mole = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(src_mole, lv_color_hex(0x4A5240), LV_STATE_DEFAULT);
@@ -281,7 +236,7 @@ void creat_my_mole(void) {
     // 状态栏（放底部，避开网格）
     status_lab = create_label(src_mole, 0xFFD97A, LV_ALIGN_BOTTOM_MID, 0, -15, "得分 0    失误 0    剩余 30 秒", 24);
 
-    // 返回游戏盒子按钮（专用回调：先停局再切屏）
+    // 返回游戏盒子按钮，停局后切屏
     int fhj = style_btn_init(0, 0x2B2B2B, 0xF7F9FA, 28);
     lv_obj_t* btn_back = create_button(fhj, src_mole, LV_ALIGN_TOP_RIGHT, 0, 0, 100, 50,
         "返回", mole_leave_cb, NULL);
@@ -293,7 +248,6 @@ void creat_my_mole(void) {
         "重开", mole_restart_cb, NULL);
     lv_obj_set_style_bg_opa(btn_restart, LV_OPA_80, LV_STATE_DEFAULT);
 
-    // 常驻定时器（创建一次，靠 running 标志门控，不销毁）
     if (mole_timer == NULL) {
         mole_timer = lv_timer_create(mole_timer_cb, 750, NULL);
     }

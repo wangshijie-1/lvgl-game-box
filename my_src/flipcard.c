@@ -1,17 +1,6 @@
-/**
- * @file flipcard.c
- * @brief 记忆翻牌配对游戏逻辑与界面实现
- * @details 4x4 共 16 张牌。每局从 15 种水果图片中随机抽取 8 种，
- *          每种配成一对。点击翻开一张；再翻第二张：
- *          两张相同 → 配对成功，变色固定；不同 → 600ms 后自动翻回。
- *          牌面为按钮上叠加的 lv_image，背面显示 "?" 并隐藏图片，
- *          翻开时隐藏文字并显示对应 BMP 图片。
- *
- * 并发要点：第二张翻错后设置 lock 标志并启动一次性 LVGL 定时器，
- * 定时器回调里翻回两张牌并解除 lock——避免玩家在等待翻回期间
- * 连点导致牌面状态错乱（LVGL 单线程事件模型下，标志位即足够，
- * 不需要加锁）。
- */
+// 记忆翻牌 4x4
+// 15 种水果里抽 8 种配成 8 对
+// 翻错了等 600ms 翻回去，期间用 lock 挡住点击
 
 #include "lvgl/lvgl.h"    // LVGL 核心头文件
 #include <stdio.h>        // 标准输入输出
@@ -74,50 +63,43 @@ static lv_obj_t* status_lab = NULL;
 #define FC_Y0     150
 #define FC_STEP   110
 
-/**
- * @brief 刷新状态标签文字
- */
+// 刷新状态栏
 static void update_status(void) {
     char buf[64];
     snprintf(buf, sizeof(buf), "已配对 %d/8    翻牌 %d 次", pairs, flips);
     lv_label_set_text(status_lab, buf);
 }
 
-/**
- * @brief 把一张牌显示为背面（"?"，隐藏水果图片）
- */
+// 翻回背面
 static void card_hide(int i) {
     lv_label_set_text(card_labs[i], "?");
     lv_obj_add_flag(card_imgs[i], LV_OBJ_FLAG_HIDDEN);
 }
 
-/**
- * @brief 把一张牌显示为正面（水果图片，隐藏 "?"）
- */
+// 翻到正面
 static void card_show(int i) {
     lv_label_set_text(card_labs[i], "");
     lv_image_set_src(card_imgs[i], values[i]);
     lv_obj_remove_flag(card_imgs[i], LV_OBJ_FLAG_HIDDEN);
 }
 
-/**
- * @brief 洗牌：从 15 种水果里随机抽 8 种，各配一对，再打乱到 16 个位置
- * @details 两次 Fisher-Yates：先洗水果池取前 8 种，再把 16 张牌打乱；
- *          初始 first/lock/计时器全部复位
- */
+// 洗牌，重置状态
 static void flipcard_new_board(void) {
     const char* fruit_pool[FRUIT_COUNT];
     for (int i = 0; i < FRUIT_COUNT; i++) fruit_pool[i] = FRUIT_IMGS[i];
+    // Fisher-Yates 打乱水果池
     for (int i = FRUIT_COUNT - 1; i > 0; i--) {
         int j = lv_rand(0, i);
         const char* t = fruit_pool[i]; fruit_pool[i] = fruit_pool[j]; fruit_pool[j] = t;
     }
 
     const char* pool[16];
+    // 每种水果放两个位置，配成对
     for (int i = 0; i < PAIR_COUNT; i++) {
         pool[i * 2] = fruit_pool[i];
         pool[i * 2 + 1] = fruit_pool[i];
     }
+    // 再打乱 16 张牌的位置
     for (int i = 15; i > 0; i--) {
         int j = lv_rand(0, i);
         const char* t = pool[i]; pool[i] = pool[j]; pool[j] = t;
@@ -128,7 +110,7 @@ static void flipcard_new_board(void) {
         matched[i] = 0;
         revealed[i] = 0;
         card_hide(i);
-        // 复位配对成功后的背景变色（本地样式覆盖会被清除）
+        // 清除配对高亮
         lv_obj_set_style_bg_color(cards[i], lv_color_hex(0x6C5B7B), LV_STATE_DEFAULT);
     }
     first = -1;
@@ -141,10 +123,7 @@ static void flipcard_new_board(void) {
     }
 }
 
-/**
- * @brief 翻回定时器回调（600ms 后把不匹配的两张牌翻回背面）
- * @details 在回调内部删除自身定时器；若 lock 已被复位则无事可做
- */
+// 600ms 后翻回两张，删除定时器
 static void flip_back_cb(lv_timer_t* t) {
     if (flip_timer == t) flip_timer = NULL;
     lv_timer_delete(t);
@@ -158,34 +137,24 @@ static void flip_back_cb(lv_timer_t* t) {
     lock = 0;
 }
 
-/**
- * @brief 重开一局（重开按钮 / 胜利弹窗确定共用，幂等）
- */
+// 重开
 static void flipcard_restart(void) {
     flipcard_new_board();
     update_status();
 }
 
-/**
- * @brief 重开按钮回调（仅响应 CLICKED）
- */
+// 只认 CLICKED
 static void flipcard_restart_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
     flipcard_restart();
 }
 
-/**
- * @brief 胜利弹窗"确定"回调（再来一局）
- */
+// 确认后重开
 static void flipcard_dialog_ok(lv_event_t* e) {
     flipcard_restart();
 }
 
-/**
- * @brief 牌面点击回调
- * @details user_data 为牌编号；状态机：翻第一张 → 翻第二张 →
- *          判定配对 / 启动翻回定时器。配对判定用图片路径比较。
- */
+// 翻牌，第一张记录，第二张判配对
 static void card_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
 
@@ -206,10 +175,10 @@ static void card_cb(lv_event_t* e) {
         return;
     }
 
-    // 第二张：判定是否配对（同种水果的图片路径相同）
+    // 比较图片路径
     int second = idx;
     if (strcmp(values[first], values[second]) == 0) {
-        // 配对成功：变色固定，不再响应点击
+        // 配对成功，固定高亮，忽略点击
         matched[first] = matched[second] = 1;
         lv_obj_set_style_bg_color(cards[first], lv_color_hex(0x7FA88C), LV_STATE_DEFAULT);
         lv_obj_set_style_bg_color(cards[second], lv_color_hex(0x7FA88C), LV_STATE_DEFAULT);
@@ -225,7 +194,7 @@ static void card_cb(lv_event_t* e) {
         }
     }
     else {
-        // 不匹配：锁定并启动 600ms 翻回定时器
+        // 不匹配则锁定，600ms 后翻回
         lock = 1;
         flip_a = first;
         flip_b = second;
@@ -235,12 +204,7 @@ static void card_cb(lv_event_t* e) {
     }
 }
 
-/**
- * @brief 创建记忆翻牌游戏界面
- * @details 创建屏幕、标题、状态栏、4x4 牌面网格与控制按钮。
- *          每个牌面按钮内叠加一个居中 lv_image 用于显示水果图片，
- *          牌背面时隐藏图片、由标签显示 "?"。
- */
+// 建界面
 void creat_my_flipcard(void) {
     src_flipcard = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(src_flipcard, lv_color_hex(0x38425D), LV_STATE_DEFAULT);

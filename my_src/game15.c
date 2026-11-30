@@ -1,14 +1,5 @@
-/**
- * @file game15.c
- * @brief 数字华容道游戏逻辑与界面实现
- * @details 4x4 滑块拼图：点击空格相邻的数字块使其滑入空格，目标是把
- *          1~15 复原成顺序排列。
- *
- * 开局生成方式（关键设计）：从"已复原"状态出发倒着随机走若干合法步。
- * 这样生成的局面一定可解——数字华容道随机排列中恰好一半在数学上无解
- * （判定依据是逆序数的奇偶性，4x4 还要再叠加空格所在行数），直接乱放
- * 数字有 50% 概率得到一个永远拼不回来的死局。
- */
+//// 数字华容道 4x4
+//开局开局从排好的状态倒着随机走 300 步
 
 #include "lvgl/lvgl.h"    // LVGL 核心头文件
 #include <stdio.h>        // 标准输入输出
@@ -40,10 +31,7 @@ static lv_obj_t* status_lab = NULL;
 // 按钮样式槽索引（creat_my_game15 中初始化后记录）
 static int tile_style = 0;
 
-/**
- * @brief 判断当前棋盘是否已复原
- * @return 已复原返回 1，否则返回 0
- */
+// 复原判定 1~15
 static int is_win(void) {
     for (int i = 0; i < 15; i++) {
         if (board[i] != i + 1) return 0;
@@ -51,10 +39,7 @@ static int is_win(void) {
     return board[15] == 0;
 }
 
-/**
- * @brief 从复原态出发随机走 walk 步合法移动
- * @details 每一步把空格与随机一个相邻块交换；只走合法步保证可解
- */
+// 从复原态倒着走 walk 步，空格与随机相邻块交换，局面可解
 static void shuffle_walk(int walk) {
     for (int i = 0; i < 16; i++) board[i] = (i == 15) ? 0 : i + 1;
 
@@ -62,6 +47,7 @@ static void shuffle_walk(int walk) {
     while (walk-- > 0) {
         int col = z % 4, row = z / 4;
         int cand[4], n = 0;
+        // 空格上下左右四个邻居作为候选，排除越界
         if (col > 0) cand[n++] = z - 1;
         if (col < 3) cand[n++] = z + 1;
         if (row > 0) cand[n++] = z - 4;
@@ -74,9 +60,7 @@ static void shuffle_walk(int walk) {
     }
 }
 
-/**
- * @brief 生成新开局（保证可解，且不等于复原态）
- */
+// 排除回退方向
 static void game15_new_board(void) {
     do {
         shuffle_walk(300);
@@ -84,9 +68,7 @@ static void game15_new_board(void) {
     moves = 0;
 }
 
-/**
- * @brief 把棋盘数据刷新到按钮文字上（空格显示空白）
- */
+// 刷新数字
 static void render_board(void) {
     char buf[8];
     for (int i = 0; i < 16; i++) {
@@ -100,45 +82,32 @@ static void render_board(void) {
     }
 }
 
-/**
- * @brief 刷新状态标签文字
- */
+// 刷新步数
 static void update_status(void) {
     char buf[64];
     snprintf(buf, sizeof(buf), "步数：%d", moves);
     lv_label_set_text(status_lab, buf);
 }
 
-/**
- * @brief 重开一局（重开按钮 / 胜利弹窗确定共用）
- * @details 对弹窗回调直接复用：重开是幂等操作，多次调用无副作用
- */
+// 重开
 static void game15_restart(void) {
     game15_new_board();
     render_board();
     update_status();
 }
 
-/**
- * @brief 重开按钮回调（仅响应 CLICKED，过滤按下/抬起事件）
- */
+// 只处理 CLICKED
 static void game15_restart_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
     game15_restart();
 }
 
-/**
- * @brief 胜利弹窗"确定"回调（再来一局）
- */
+// 确认后重开
 static void game15_dialog_ok(lv_event_t* e) {
     game15_restart();
 }
 
-/**
- * @brief 数字块点击回调
- * @details user_data 为被点击块的位置编号；若与空格相邻则交换并刷新。
- *          仅响应 CLICKED，过滤按下/抬起事件
- */
+// 数字块点击，相邻空格可移动
 static void tile_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
 
@@ -151,7 +120,7 @@ static void tile_cb(lv_event_t* e) {
     }
     if (z < 0) return;
 
-    // 判断被点块与空格是否相邻（同行相邻列，或同列相邻行）
+    // 点击块与空格行差列差，只放行差或列差为 1 的相邻块
     int dr = idx / 4 - z / 4;
     int dc = idx % 4 - z % 4;
     if ((dr == 0 && (dc == 1 || dc == -1)) || (dc == 0 && (dr == 1 || dr == -1))) {
@@ -170,10 +139,7 @@ static void tile_cb(lv_event_t* e) {
     }
 }
 
-/**
- * @brief 创建数字华容道游戏界面
- * @details 创建屏幕、标题、状态栏、4x4 数字块网格与控制按钮
- */
+// 建界面
 void creat_my_game15(void) {
     src_game15 = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(src_game15, lv_color_hex(0x2B3856), LV_STATE_DEFAULT);
@@ -190,7 +156,7 @@ void creat_my_game15(void) {
         tiles[i] = create_button(tile_style, src_game15, LV_ALIGN_TOP_LEFT,
             G15_X0 + (i % 4) * G15_STEP, G15_Y0 + (i / 4) * G15_STEP,
             100, 100, "", tile_cb, (void*)(intptr_t)i);
-        // 文字标签是按钮的第 0 个子对象，缓存下来供刷新用
+        // 第 0 个子对象为标签
         tile_labs[i] = lv_obj_get_child(tiles[i], 0);
     }
 
@@ -206,7 +172,7 @@ void creat_my_game15(void) {
         "重开", game15_restart_cb, NULL);
     lv_obj_set_style_bg_opa(btn_restart, LV_OPA_80, LV_STATE_DEFAULT);
 
-    // 生成开局并渲染（creat_my_ui 启动时只创建界面，进入即有牌面）
+    // 建界面时生成开局
     game15_new_board();
     render_board();
     update_status();

@@ -1,8 +1,4 @@
-/**
- * @file mouse_cursor_icon.c
- * @brief 鼠标光标图像数据
- * @details 由图片转换工具生成的 ARGB8888 格式位图数据，尺寸 14x20 像素
- */
+// 鼠标指针图标，转换工具生成
 
 #include "lvgl/lvgl.h"
 

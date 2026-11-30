@@ -1,7 +1,4 @@
-/**
- * @file main.c
- * @brief 程序入口：初始化 LVGL、帧缓冲显示和触摸输入，进入主循环
- */
+// 入口
 
 #include "lvgl/lvgl.h"
 // #include "demos/lv_demos.h"
@@ -10,14 +7,10 @@
 #include <time.h>
 #include "layout.h"
 
-/**
- * @brief 程序入口
- * @details 完成 LVGL 初始化、Linux 帧缓冲设备与 evdev 输入设备绑定，
- *          创建 UI 后进入周期性任务处理循环。
- */
+// 初始化 LVGL、显示、触摸，启动 timer 循环
 int main(void)
 {
-    // 用当前时间初始化随机数种子，保证 2048 游戏随机性
+    // 随机数种子用系统时间
     lv_rand_set_seed((uint32_t)time(NULL));
     lv_init();
 
@@ -31,7 +24,7 @@ int main(void)
     // 创建所有界面
     creat_my_ui();
 
-    // LVGL 主循环：每 5ms 处理一次定时器和刷新任务
+    // 5ms 一次
     while (1)
     {
         lv_timer_handler();

@@ -1,8 +1,6 @@
-# 1. 源文件清单：显式列出，不再用 file(GLOB)。
-# 原因：GLOB 在"新增 .c 文件"时无法可靠刷新目标源列表。CONFIGURE_DEPENDS 在 Makefile
-# 生成器下只会打印 "GLOB mismatch!"，本次构建仍按旧列表编译（snake_input.c 没被编译，
-# 链接报 undefined reference），必须再手动重配一次才生效。显式清单行为可预期，
-# 新增源文件时在下面补一行即可。
+# 源文件显式清单
+
+
 set(MAIN_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/0ui.c
     ${CMAKE_CURRENT_SOURCE_DIR}/2048.c
@@ -22,7 +20,7 @@ add_executable(main ${MAIN_SRCS})
 add_dependencies(main lvgl)
 
 # 链接库
-# lvgl: LVGL 核心库（examples/demos/thorvg 已在根 CMakeLists 中禁用，不再单独生成 .so）
+# lvgl 主库
 # m: 数学库
 # pthread: POSIX 线程库
 target_link_libraries(main
