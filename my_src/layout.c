@@ -135,8 +135,8 @@ void creat_my_ui(void) {
     lv_label_set_text(mima, "密码：");
     lv_obj_add_style(mima, &Btn[0].lab, LV_STATE_DEFAULT);
 
-    create_textbox(src1, LV_ALIGN_TOP_LEFT, 120, 50, 300, 50, "请输入账号", 0xFFFFFF, 24, kb, 0);
-    create_textbox(src1, LV_ALIGN_TOP_LEFT, 120, 100, 300, 50, "请输入密码", 0xFFFFFF, 24, kb, 1);
+    create_textbox(src1, LV_ALIGN_TOP_LEFT, 120, 50, 300, 50, "请输入账号", 0x000000, 24, kb, 0);
+    create_textbox(src1, LV_ALIGN_TOP_LEFT, 120, 100, 300, 50, "请输入密码", 0x000000, 24, kb, 1);
 
     
 
